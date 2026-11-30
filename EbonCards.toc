@@ -1,0 +1,7 @@
+## Interface: 30300
+## Title: EbonCards
+## Notes: Loot card helper for Project Ebonhold: marks the best card, 1/2/3/SPACE keys, pick best for all, auto-pick.
+## Version: 1.5
+## OptionalDeps: ProjectEbonhold
+## SavedVariablesPerCharacter: EbonCardsDB
+EbonCards.lua
