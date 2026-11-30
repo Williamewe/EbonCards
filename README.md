@@ -32,7 +32,6 @@ When the cards open, EbonCards adds:
 │ ☑ New echoes first        │
 │ ☑ Marks of Torment first  │
 │ ☑ Suggest disenchanting   │
-│ ☑ Keys 1 / 2 / 3 / SPACE  │
 │ Stat weights              │
 │ [ Weights: auto: caster ] │
 └───────────────────────────┘
@@ -48,7 +47,6 @@ When the cards open, EbonCards adds:
 | **New echoes first** | A Tome of Echo you haven't learned is always taken, even over an upgrade. Duplicates get no priority. |
 | **Marks of Torment first** | When nothing is an upgrade, take a Mark of Torment before other items. |
 | **Suggest disenchanting** | When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. With Auctionator loaded, only when its materials are worth more on the AH than its vendor price. |
-| **Keys 1 / 2 / 3 / SPACE** | While the cards are up: 1, 2, 3 take that card; SPACE takes the BEST one. |
 | **Weights** | Click to cycle the stat profile: auto (from your class), caster, strength, agility. |
 
 ## How the best card is chosen
@@ -89,7 +87,6 @@ What it doesn't know about: tanks and healers (they get DPS weights), hit cap, s
 | `/cards echoes` | Toggle new echoes first |
 | `/cards marks` | Toggle Marks of Torment first |
 | `/cards de` | Toggle suggest disenchanting |
-| `/cards keys` | Toggle the 1/2/3/SPACE keys |
 | `/cards profile caster\|strength\|agility\|auto` | Set the stat profile |
 | `/cards stop` | Stop a running Pick best / Disenchant all |
 
@@ -112,7 +109,7 @@ EbonCards reads the same server messages as the game's card window (`ProjectEbon
 | Client → server | 1247 | send the first waiting choice again (no answer when none is left) |
 | Client → server | 1249 | loot mode |
 
-- **Single picks** (keys, SPACE) click the game's own card or Disenchant buttons, so its animations and bookkeeping stay intact.
+- **Clicking a card yourself** goes through the game's own window untouched. EbonCards only draws its labels and menu on top.
 - **Bulk runs** hide the game's card window, then loop over the messages: ask → rate → pick → wait for `OK` → ask again, until the server stops answering.
 - **Echo tomes:** a tome's item id is the `requiredSpell` of its echo in `ProjectEbonhold.PerkDatabase` (`isTome = true`). "Learned" comes from `PerkService.GetDiscoveredEchoes()`.
 

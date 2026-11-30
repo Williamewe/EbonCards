@@ -2,7 +2,6 @@
 -- Project Ebonhold's loot cards (ProjectEbonhold modules\callboard\cache_cards.lua) offer up to 3 items; you keep one.
 -- This module reads the same server offer, rates every card for your class, and:
 --   * puts a verdict under each card (BEST / +x% / worse / can't use / Mark / sell value)
---   * keys while the cards are up: 1 / 2 / 3 take that card, SPACE takes the best one
 --   * "Pick best for all" takes the best card of every waiting choice in one go, without the animations
 --   * optional auto mode (/cards auto): every new choice is taken the same way as it comes in
 --
@@ -27,7 +26,7 @@ local function db()
   EbonCardsDB = EbonCardsDB or {}
   local c = EbonCardsDB
   if c.preferMarks == nil then c.preferMarks = true end
-  if c.keys == nil then c.keys = true end
+  c.keys = nil   -- the 1/2/3/SPACE keys were removed in 1.6
   if c.disenchant == nil then c.disenchant = true end
   if c.echoes == nil then c.echoes = true end
   return c
@@ -464,35 +463,6 @@ local function hideBag()
   if bag then if bag.spin then bag.spin:Stop() end bag:Hide() end
 end
 
--- the game's Disenchant button under card i: a 130-wide Button anchored to that card's hit button
-local function deButton(hit)
-  local f = cardFrame()
-  if not (f and hit) then return nil end
-  for _, child in ipairs({ f:GetChildren() }) do
-    if child:GetObjectType() == "Button" and child ~= hit and math.abs((child:GetWidth() or 0) - 130) < 1 then
-      local _, rel = child:GetPoint(1)
-      if rel == hit then return child end
-    end
-  end
-end
-
-function LC:Pick(i, disenchant)
-  local hits = hitButtons()
-  local h = hits[i]
-  if not (h and h:IsShown()) then return end
-  if disenchant then
-    local d = deButton(h)
-    if d and d:IsShown() then d:Click() return end
-  end
-  h:Click()
-end
-
-function LC:PickBest()
-  if not current then return end
-  local i, _, de = chooseBest(current)
-  self:Pick(i, de)
-end
-
 -- ------------------------------------------------------------------ pick best for all
 -- mode "de" = Disenchant all (disenchant whenever a card can be, else the best pick)
 function LC:StartBulk(quiet, mode)
@@ -560,10 +530,6 @@ local function makeOverlay()
     b.bot = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.bot:SetPoint("BOTTOM", 0, 4)
     b.bot:SetWidth(200)
-    b.key = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    b.key:SetPoint("LEFT", 8, 0)
-    b.key:SetTextColor(0.7, 0.7, 0.7)
-    b.key:SetText("[" .. i .. "]")
     o.badges[i] = b
   end
   -- ---- the menu: one panel docked to the right of the last card (placed in paintOverlay)
@@ -664,9 +630,6 @@ local function makeOverlay()
     "When nothing is an upgrade, take a Mark of Torment before other items.")
   check("EbonCardsDE", "disenchant", "Suggest disenchanting",
     "When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. (With Auctionator loaded: only when its materials are worth more on the AH than its vendor price.)")
-  check("EbonCardsKeys", "keys", "Keys 1 / 2 / 3 / SPACE",
-    "While the cards are up: 1, 2, 3 take that card, SPACE takes the BEST one.",
-    function() LC:Bind() end)
 
   header("Stat weights")
   local prof = button("EbonCardsProfile", "", function()
@@ -687,45 +650,9 @@ local function makeOverlay()
   prof:SetScript("OnLeave", function() GameTooltip:Hide() end)
   o.prof = prof
 
-  local hint = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  hint:SetPoint("TOPLEFT", 10, y - 4)
-  hint:SetWidth(PANEL_W - 20)
-  hint:SetJustifyH("LEFT")
-  o.hint = hint
-  y = y - 22
+  y = y - 6
   o.bodyH = -y
-
-  -- key buttons for the override bindings
-  for i = 1, 3 do
-    local k = CreateFrame("Button", "EbonCardsKey" .. i, o)
-    k:SetScript("OnClick", function() LC:Pick(i) end)
-  end
-  local kb = CreateFrame("Button", "EbonCardsKeyBest", o)
-  kb:SetScript("OnClick", function() LC:PickBest() end)
-
-  o:SetScript("OnShow", function() LC:Bind() end)
-  o:SetScript("OnHide", function(self)
-    if self.bound and not InCombatLockdown() then ClearOverrideBindings(self); self.bound = false end
-  end)
   return o
-end
-
--- the keys follow the "keys" option while the cards are up
-function LC:Bind()
-  local o = overlay
-  if not o or InCombatLockdown() then return end
-  if db().keys and o:IsShown() then
-    if not o.bound then
-      SetOverrideBindingClick(o, true, "1", "EbonCardsKey1")
-      SetOverrideBindingClick(o, true, "2", "EbonCardsKey2")
-      SetOverrideBindingClick(o, true, "3", "EbonCardsKey3")
-      SetOverrideBindingClick(o, true, "SPACE", "EbonCardsKeyBest")
-      o.bound = true
-    end
-  elseif o.bound then
-    ClearOverrideBindings(o)
-    o.bound = false
-  end
 end
 
 -- collapsed = the title bar only
@@ -777,7 +704,6 @@ local function paintOverlay()
   for _, c in ipairs(o.checks) do c:SetChecked(db()[c.key] and true or false) end
   local pn = db().profile and db().profile or ("auto: " .. profileName())
   o.prof:SetText("Weights: " .. pn)
-  o.hint:SetText(db().keys and "1 / 2 / 3 take a card, SPACE the BEST one" or "/cards for the chat commands")
   -- dock to the left of the first card shown (its top): the right side has the close cross and HUD panels
   local first
   for i = 3, 1, -1 do if current.cards[i] and hits[i] and hits[i]:IsShown() then first = hits[i] end end
@@ -808,8 +734,8 @@ end)
 -- ------------------------------------------------------------------ /cards
 function LC:Slash(arg)
   self:SlashInner(arg)
-  -- the menu shows the options: repaint it, and the keys follow their option
-  if overlay then overlay.paintedFor = nil; LC:Bind() end
+  -- the menu shows the options: repaint it
+  if overlay then overlay.paintedFor = nil end
 end
 
 function LC:SlashInner(arg)
@@ -823,9 +749,6 @@ function LC:SlashInner(arg)
     c.auto = not c.auto
     say(c.auto and "auto-pick ON: every new choice takes its best card." or "auto-pick off.")
     if c.auto then LC:StartBulk(true) end
-  elseif arg == "keys" then
-    c.keys = not c.keys
-    say(c.keys and "keys 1/2/3/SPACE on while cards are up." or "keys off.")
   elseif arg == "de" or arg == "disenchant" then
     c.disenchant = not c.disenchant
     say(c.disenchant and "with no upgrade, a card is disenchanted when its materials are worth more than selling it."
@@ -847,7 +770,6 @@ function LC:SlashInner(arg)
     say("/cards all - take the best card of every waiting choice")
     say("/cards deall - disenchant every choice that can be; the others get their best card")
     say("/cards auto - toggle auto-pick of every new choice (now " .. (c.auto and "ON" or "off") .. ")")
-    say("/cards keys - toggle 1/2/3/SPACE keys (now " .. (c.keys and "on" or "off") .. ")")
     say("/cards de - toggle disenchanting a card that is worth more as materials (now " .. (c.disenchant and "on" or "off") .. ")")
     say("/cards echoes - toggle taking new echo tomes first, never duplicates (now " .. (c.echoes and "on" or "off") .. ")")
     say("/cards marks - toggle Marks of Torment first when nothing is an upgrade (now " .. (c.preferMarks and "on" or "off") .. ")")
