@@ -4,7 +4,7 @@ A helper for **Project Ebonhold's loot cards** (WoW 3.3.5a). Since the 2026-11-2
 
 ## Install
 
-**Easiest:** download `EbonCards-<version>.zip` from the [Releases](../../releases) page and unzip it into `Interface\AddOns\`. It already contains a folder named `EbonCards`.
+**Easiest:** download `EbonCards-<version>.zip` from the [latest release](../../releases/latest) and unzip it into `Interface\AddOns\`. It already contains a folder named `EbonCards`, so there's nothing to rename.
 
 **From the green Code → Download ZIP button:** that unzips to a folder named `EbonCards-main`. **Rename it to `EbonCards`**, or WoW won't list the addon, because it only loads an addon whose folder name matches its `.toc` file. You should end up with:
 
@@ -132,6 +132,18 @@ EbonCards reads the same server messages as the game's card window (`ProjectEbon
 - **Echo tomes:** a tome's item id is the `requiredSpell` of its echo in `ProjectEbonhold.PerkDatabase` (`isTome = true`). "Learned" comes from `PerkService.GetDiscoveredEchoes()`.
 
 Everything is in `EbonCards.lua`.
+
+## Releasing a new version (for maintainers)
+
+A GitHub Action (`.github/workflows/release.yml`) builds the download zip for you. It runs `build.sh`, which packs the `.toc`, every file the `.toc` lists, and this README into `EbonCards-<version>.zip` under a top-level `EbonCards` folder.
+
+1. Raise `## Version:` in `EbonCards.toc` (for example to `1.8`), commit, and push.
+2. Create the tag `v1.8` (it must match the `.toc` version, with a `v` in front). Either:
+   - **In GitHub Desktop:** History → right-click the commit → Create Tag… → `v1.8`, then Push origin. Or:
+   - **On GitHub:** Releases → Draft a new release → choose a tag → type `v1.8` → Publish release.
+3. After a minute or so, the release has `EbonCards-1.8.zip` attached. If the tag and the `.toc` version don't match, the Action fails and says so in the Actions tab.
+
+To build the zip locally: `sh build.sh` (needs `zip`), which writes `dist/EbonCards-<version>.zip`.
 
 
 NOTE: This addon has been made with AI. There might be bugs I'm not aware of.

@@ -1,0 +1,46 @@
+# Push a tag like v1.7 (it must match "## Version:" in EbonCards.toc) and this builds EbonCards-1.7.zip
+# with a top-level "EbonCards" folder, then attaches it to the GitHub Release for that tag (creating the
+# release if there isn't one). Players download that zip from the Releases page; no renaming needed.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the .toc version
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER=$(sed -n 's/^## Version:[[:space:]]*//p' EbonCards.toc | tr -d '\r[:space:]')
+          if [ "v$VER" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match EbonCards.toc version $VER (expected tag v$VER)"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build the zip
+        id: build
+        run: |
+          sh build.sh
+          echo "zip=dist/EbonCards-${{ steps.ver.outputs.version }}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "EbonCards ${{ steps.ver.outputs.version }}" --generate-notes
+          fi
+          gh release upload "$TAG" "${{ steps.build.outputs.zip }}" --clobber
