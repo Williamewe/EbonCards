@@ -29,6 +29,7 @@ local function db()
   c.keys = nil   -- the 1/2/3/SPACE keys were removed in 1.6
   if c.disenchant == nil then c.disenchant = true end
   if c.echoes == nil then c.echoes = true end
+  if c.shards == nil then c.shards = true end
   return c
 end
 
@@ -152,6 +153,18 @@ end
 
 local function isMark(name) return name and name:find("^Mark of Torment") ~= nil end
 
+-- Legendary / artifact weapon shards. The game keeps no list of them (its cards only say a legendary fragment reads
+-- "Miscellaneous - Junk"), so: a non-gear item of legendary or artifact quality, or one named like a shard.
+local SHARD_WORDS = { "Fragment", "Shard", "Relic", "Sliver", "Splinter" }
+local NOT_SHARD = { [6265] = true }   -- Soul Shard (warlock reagent)
+local function isShard(entry, name, quality)
+  if NOT_SHARD[entry] then return false end
+  if (quality or 0) >= 5 then return true end
+  if not name then return false end
+  for _, w in ipairs(SHARD_WORDS) do if name:find(w) then return true end end
+  return false
+end
+
 -- ------------------------------------------------------------------ echo tomes
 -- A Tome of Echo item id is the requiredSpell of its echo(es) in ProjectEbonhold.PerkDatabase (isTome = true).
 -- Learned = PerkService.GetDiscoveredEchoes()[echoId] (what the Echo Journal uses).
@@ -261,6 +274,7 @@ local function rateCard(card, W)
     return
   end
   if isMark(name) then card.kind, card.why = "mark", "Mark of Torment" return end
+  if isShard(card.entry, name, quality) then card.kind, card.why = "shard", "legendary shard: " .. (name or "item") return end
   card.kind, card.why = "other", name or "item"
 end
 
@@ -287,6 +301,17 @@ local function chooseBest(offer)
     end
     if ebest then return ebest, offer.cards[ebest].why end
   end
+  -- then a legendary / artifact shard, also over an upgrade (the highest quality, then the biggest stack)
+  if db().shards then
+    local sbest, sv
+    for i, card in ipairs(offer.cards) do
+      if card.kind == "shard" then
+        local v = card.quality * 100000 + (card.count or 1)
+        if not sv or v > sv then sbest, sv = i, v end
+      end
+    end
+    if sbest then return sbest, offer.cards[sbest].why end
+  end
   local best, bestGain
   for i, card in ipairs(offer.cards) do
     if card.kind == "gear" and card.gain > 0.5 and (not bestGain or card.gain > bestGain) then best, bestGain = i, card.gain end
@@ -297,7 +322,7 @@ local function chooseBest(offer)
     for i, card in ipairs(offer.cards) do if card.kind == "mark" then return i, "no upgrade: Mark of Torment" end end
   end
   for i, card in ipairs(offer.cards) do
-    if card.kind == "other" or card.kind == "echo" then return i, "no upgrade: " .. card.why end
+    if card.kind == "other" or card.kind == "echo" or card.kind == "shard" then return i, "no upgrade: " .. card.why end
   end
   -- nothing useful: the one worth most, sold to a vendor or disenchanted (AH value of the materials)
   local sellBest, sellV, sellDE = 1, -1, false
@@ -332,6 +357,8 @@ local function chooseDisenchant(offer)
   if up and up.kind == "gear" and up.gain > 0.5 then return i0, "kept: " .. why0, false end
   -- so is an echo you don't have
   if up and up.kind == "echo" and db().echoes then return i0, "kept: " .. why0, false end
+  -- and a legendary shard
+  if up and up.kind == "shard" and db().shards then return i0, "kept: " .. why0, false end
   local best, bv
   for i, card in ipairs(offer.cards) do
     if canDE(card) then
@@ -626,6 +653,8 @@ local function makeOverlay()
     end)
   check("EbonCardsEchoes", "echoes", "New echoes first",
     "A Tome of Echo you haven't learned is always taken, even over an upgrade. Duplicates get no priority.")
+  check("EbonCardsShards", "shards", "Legendary shards first",
+    "A shard, fragment or relic for a legendary / artifact weapon is taken right after new echoes, even over an upgrade. Recognized by legendary quality or a name with Fragment, Shard, Relic, Sliver or Splinter.")
   check("EbonCardsMarks", "preferMarks", "Marks of Torment first",
     "When nothing is an upgrade, take a Mark of Torment before other items.")
   check("EbonCardsDE", "disenchant", "Suggest disenchanting",
@@ -682,6 +711,7 @@ local function paintOverlay()
       elseif card.kind == "unusable" then r, g, bl = 1, 0.2, 0.2; top = "can't use"; bot = card.why
       elseif card.kind == "mark" then r, g, bl = 1, 0.82, 0; top = "Mark"; bot = "upgrades Torment gear"
       elseif card.kind == "echo" then r, g, bl = 0.75, 0.5, 1; top = "NEW ECHO"; bot = "you don't have this echo yet"
+      elseif card.kind == "shard" then r, g, bl = 1, 0.5, 0; top = "SHARD"; bot = "for a legendary / artifact weapon"
       elseif card.kind == "dupe" then r, g, bl = 0.6, 0.6, 0.6; top = "echo (have it)"; bot = "worth " .. money(card.sell)
       else top = card.name or "item"; bot = "sells for " .. money(card.sell) end
       if i == i0 then
@@ -757,6 +787,9 @@ function LC:SlashInner(arg)
     c.echoes = not c.echoes
     say(c.echoes and "a Tome of Echo you don't have yet is always taken first (duplicates are not)."
       or "echo tomes get no priority.")
+  elseif arg == "shards" or arg == "shard" then
+    c.shards = not c.shards
+    say(c.shards and "legendary shards are taken right after new echoes, even over an upgrade." or "legendary shards get no priority.")
   elseif arg == "marks" then
     c.preferMarks = not c.preferMarks
     say(c.preferMarks and "with no upgrade, a Mark of Torment is taken first." or "Marks of Torment get no priority.")
@@ -772,6 +805,7 @@ function LC:SlashInner(arg)
     say("/cards auto - toggle auto-pick of every new choice (now " .. (c.auto and "ON" or "off") .. ")")
     say("/cards de - toggle disenchanting a card that is worth more as materials (now " .. (c.disenchant and "on" or "off") .. ")")
     say("/cards echoes - toggle taking new echo tomes first, never duplicates (now " .. (c.echoes and "on" or "off") .. ")")
+    say("/cards shards - toggle taking legendary shards first (now " .. (c.shards and "on" or "off") .. ")")
     say("/cards marks - toggle Marks of Torment first when nothing is an upgrade (now " .. (c.preferMarks and "on" or "off") .. ")")
     say("/cards profile caster|strength|agility|auto - stat weights (now " .. profileName() .. ")")
   end
