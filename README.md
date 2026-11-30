@@ -33,7 +33,7 @@ When the cards open, EbonCards adds:
   - the sell price, for anything else
 
   The card to take gets a green border and **BEST** (or **BEST: DISENCHANT**), plus the reason.
-- **The menu**, docked to the left of the cards. The **−** button folds it down to its title bar.
+- **The menu**, docked to the left of the cards. The **−** button folds it down to its title bar. You can also open it any time with `/cards`.
 
 ```
 ┌ EbonCards ─────────── [-] ┐
@@ -95,7 +95,8 @@ What it doesn't know about: tanks and healers (they get DPS weights), hit cap, s
 
 | Command | What it does |
 |---|---|
-| `/cards` | List the commands and current settings |
+| `/cards` | Open the options menu as its own window (drag it anywhere; Esc or the × closes it) |
+| `/cards help` | List the commands and current settings |
 | `/cards all` | Pick best for all |
 | `/cards deall` | Disenchant all |
 | `/cards auto` | Toggle auto-pick |
@@ -110,7 +111,8 @@ The game's own commands still work: `/cache` reopens the waiting cards, and `/lo
 
 ## Good to know
 
-- The labels and the menu show only while the game's card window is open. If your choices are waiting in the glowing bag on your player frame, click the bag or type `/cache` to open them.
+- The labels show only while the game's card window is open. If your choices are waiting in the glowing bag on your player frame, click the bag or type `/cache` to open them.
+- **Auto-pick keeps the cards closed**, so the menu doesn't appear by itself any more. Type `/cards` to open it anywhere, for example to untick "Always auto-pick". The chat line after each auto-pick reminds you of this.
 - Not seeing EbonCards at all? Check the folder name (see [Install](#install)), and that it's ticked in the AddOns list on the character screen. Typing `/cards` in chat should answer.
 - After "Pick best for all", "Disenchant all" or auto-pick, new boss loot goes to the glowing bag on your player frame instead of opening the cards. Click the bag or type `/cache` to bring the cards back.
 - If your bags fill up, the run stops and says so. The choice stays open.

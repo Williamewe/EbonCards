@@ -409,6 +409,8 @@ local inflight = {}
 local bulk = nil          -- { step, deadline, taken, offer }
 local current = nil       -- the last offer the server sent
 local overlay             -- forward
+local menuStandalone = false   -- the menu is open as a window of its own (/cards), not beside the cards
+local menuWaiting               -- choices waiting, as last shown on the menu's buttons
 
 local function onServer(body)
   local kind = body:match("^(%u+)|")
@@ -511,7 +513,10 @@ function LC:StopBulk(reason)
   bulk = nil
   if reason == "done" then
     hideBag()
-    if b.taken > 0 or not b.quiet then say(string.format("done: %d choice(s) taken.", b.taken)) end
+    if b.taken > 0 or not b.quiet then
+      say(string.format("done: %d choice(s) taken.", b.taken)
+        .. (db().auto and "  (auto-pick is on: type /cards for the options)" or ""))
+    end
   else
     say(string.format("stopped after %d choice(s): %s.", b.taken, reason or "?"))
   end
@@ -559,9 +564,23 @@ local function makeOverlay()
     b.bot:SetWidth(200)
     o.badges[i] = b
   end
-  -- ---- the menu: one panel docked to the right of the last card (placed in paintOverlay)
+  -- ---- the menu: docked left of the cards while they're up (paintOverlay), or a window of its own (/cards,
+  -- LC:OpenMenu) - with auto-pick on the cards never open, so the menu must be reachable without them.
+  -- Parented to UIParent, not the overlay, so it can show on its own.
   local PANEL_W = 214
-  local m = CreateFrame("Frame", "EbonCardsMenu", o)
+  local m = CreateFrame("Frame", "EbonCardsMenu", UIParent)
+  m:Hide()
+  m:SetClampedToScreen(true)
+  m:SetMovable(true)
+  m:RegisterForDrag("LeftButton")
+  m:SetScript("OnDragStart", function(self) if menuStandalone then self:StartMoving() end end)
+  m:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local x, y = self:GetCenter()
+    db().menuPos = { x, y }
+  end)
+  m:SetScript("OnHide", function() menuStandalone = false end)
+  tinsert(UISpecialFrames, "EbonCardsMenu")   -- Esc closes it
   m:SetWidth(PANEL_W)
   m:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
                   tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -581,6 +600,14 @@ local function makeOverlay()
   fold:SetPoint("TOPRIGHT", -6, -6)
   fold:SetScript("OnClick", function() db().menuCollapsed = not db().menuCollapsed; LC:LayoutMenu() end)
   o.fold = fold
+  -- close cross, only on the standalone window (beside the cards, the game's own close does it)
+  local close = CreateFrame("Button", "EbonCardsMenuClose", m, "UIPanelCloseButton")
+  close:SetSize(26, 26)
+  close:SetPoint("RIGHT", fold, "LEFT", 2, 0)
+  close:SetScript("OnClick", function() m:Hide() end)
+  o.close = close
+  o:SetScript("OnShow", function() o.close:Hide(); m:Show() end)
+  o:SetScript("OnHide", function() if not menuStandalone then m:Hide() end end)
   m.body = CreateFrame("Frame", nil, m)
   -- a full rect (top AND bottom): a frame with no height draws none of its children on this client
   m.body:SetPoint("TOPLEFT", 0, -28)
@@ -668,6 +695,7 @@ local function makeOverlay()
     for i, v in ipairs(order) do if v == cur then nxt = order[i % #order + 1] end end
     db().profile = (nxt ~= "auto") and nxt or nil
     o.paintedFor = nil
+    LC:RefreshMenu()
   end)
   prof:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -728,18 +756,45 @@ local function paintOverlay()
       b:Hide()
     end
   end
-  local n = current.waiting + 1
-  o.all:SetText(n > 1 and ("Pick best for all (" .. n .. ")") or "Pick best")
-  o.deall:SetText(n > 1 and ("Disenchant all (" .. n .. ")") or "Disenchant all")
-  for _, c in ipairs(o.checks) do c:SetChecked(db()[c.key] and true or false) end
-  local pn = db().profile and db().profile or ("auto: " .. profileName())
-  o.prof:SetText("Weights: " .. pn)
+  menuStandalone = false   -- the cards are up: the menu docks to them
+  LC:RefreshMenu(current.waiting + 1)
   -- dock to the left of the first card shown (its top): the right side has the close cross and HUD panels
   local first
   for i = 3, 1, -1 do if current.cards[i] and hits[i] and hits[i]:IsShown() then first = hits[i] end end
   o.menu:ClearAllPoints()
   if first then o.menu:SetPoint("TOPRIGHT", first, "TOPLEFT", -22, 0) else o.menu:SetPoint("RIGHT", UIParent, "CENTER", -380, 0) end
+  o.close:Hide()
   LC:LayoutMenu()
+end
+
+-- the menu's texts and ticks; n = choices waiting (nil when unknown: the standalone window)
+function LC:RefreshMenu(n)
+  local o = overlay
+  if not o then return end
+  if n then menuWaiting = n end
+  n = n or menuWaiting
+  o.all:SetText((n and n > 1) and ("Pick best for all (" .. n .. ")") or "Pick best for all")
+  o.deall:SetText((n and n > 1) and ("Disenchant all (" .. n .. ")") or "Disenchant all")
+  for _, c in ipairs(o.checks) do c:SetChecked(db()[c.key] and true or false) end
+  local pn = db().profile and db().profile or ("auto: " .. profileName())
+  o.prof:SetText("Weights: " .. pn)
+end
+
+-- the menu as a window of its own, with no cards up (/cards): where you left it, else the middle of the screen
+function LC:OpenMenu()
+  overlay = overlay or makeOverlay()
+  local o = overlay
+  if o:IsShown() then return end   -- the cards are up: the menu is already beside them
+  menuWaiting = nil
+  menuStandalone = true
+  LC:RefreshMenu()
+  o.menu:ClearAllPoints()
+  local pos = db().menuPos
+  if pos then o.menu:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+  else o.menu:SetPoint("CENTER", UIParent, "CENTER", 0, 60) end
+  o.close:Show()
+  LC:LayoutMenu()
+  o.menu:Show()
 end
 
 -- ------------------------------------------------------------------ main loop
@@ -765,7 +820,7 @@ end)
 function LC:Slash(arg)
   self:SlashInner(arg)
   -- the menu shows the options: repaint it
-  if overlay then overlay.paintedFor = nil end
+  if overlay then overlay.paintedFor = nil; LC:RefreshMenu() end
 end
 
 function LC:SlashInner(arg)
@@ -799,7 +854,10 @@ function LC:SlashInner(arg)
     say("stat profile: " .. profileName() .. "  (/cards profile caster|strength|agility|auto)")
   elseif arg == "stop" then
     LC:StopBulk("stopped by you")
+  elseif arg == "" or arg == "menu" or arg == "options" then
+    LC:OpenMenu()
   else
+    say("/cards - open the options menu (also when auto-pick keeps the cards closed)")
     say("/cards all - take the best card of every waiting choice")
     say("/cards deall - disenchant every choice that can be; the others get their best card")
     say("/cards auto - toggle auto-pick of every new choice (now " .. (c.auto and "ON" or "off") .. ")")
