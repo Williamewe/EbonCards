@@ -117,3 +117,6 @@ EbonCards reads the same server messages as the game's card window (`ProjectEbon
 - **Echo tomes:** a tome's item id is the `requiredSpell` of its echo in `ProjectEbonhold.PerkDatabase` (`isTome = true`). "Learned" comes from `PerkService.GetDiscoveredEchoes()`.
 
 Everything is in `EbonCards.lua`.
+
+
+NOTE: This addon has been made with AI. There might be bugs I'm not aware of.
