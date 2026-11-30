@@ -4,12 +4,9 @@ A helper for **Project Ebonhold's loot cards** (WoW 3.3.5a). Since the 2026-11-2
 
 ## Install
 
-Copy the `EbonCards` folder into `Interface\AddOns\` and `/reload`. It needs the ProjectEbonhold addon (it ships with the client). Two other addons are optional:
+Copy the `EbonCards` folder into `Interface\AddOns\` and `/reload`. It works on its own and needs no other addon. It reads everything from the ProjectEbonhold addon, which ships with the client.
 
-| Addon | What it adds |
-|---|---|
-| **Auctionator** | AH prices for disenchanting materials and duplicate tomes |
-| **EbonDestroy** | Protects pieces that carry an affix you haven't learned from being disenchanted |
+If **Auctionator** happens to be loaded, EbonCards also uses its AH prices to judge whether disenchanting beats selling, and to value duplicate tomes. Without it, every feature still works (see [How the best card is chosen](#how-the-best-card-is-chosen)).
 
 ## What you see
 
@@ -50,7 +47,7 @@ When the cards open, EbonCards adds:
 | **Always auto-pick** | Every new choice is handled like "Pick best for all" as it arrives, without showing the cards. Off by default. |
 | **New echoes first** | A Tome of Echo you haven't learned is always taken, even over an upgrade. Duplicates get no priority. |
 | **Marks of Torment first** | When nothing is an upgrade, take a Mark of Torment before other items. |
-| **Suggest disenchanting** | When nothing is an upgrade, disenchant a card if its materials are worth more on the AH than its vendor price. |
+| **Suggest disenchanting** | When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. With Auctionator loaded, only when its materials are worth more on the AH than its vendor price. |
 | **Keys 1 / 2 / 3 / SPACE** | While the cards are up: 1, 2, 3 take that card; SPACE takes the BEST one. |
 | **Weights** | Click to cycle the stat profile: auto (from your class), caster, strength, agility. |
 
@@ -62,9 +59,13 @@ For one choice, in this order:
 2. **Upgrade.** Take the gear piece with the biggest gain over what you wear.
 3. **Mark of Torment**, if "Marks of Torment first" is on.
 4. **Another non-gear item**, such as a component.
-5. **Most value.** If nothing else applies, take whichever card is worth most: its vendor price, its AH price (duplicate tomes), or its disenchanting materials (if "Suggest disenchanting" is on).
+5. **Disenchant or sell.** If nothing else applies:
+   - **Without Auctionator:** if "Suggest disenchanting" is on, disenchant the best green-or-better card that can be disenchanted. Otherwise take the card with the highest vendor price.
+   - **With Auctionator:** take whichever card is worth most: its vendor price, its AH price (duplicate tomes), or its disenchanting materials (if "Suggest disenchanting" is on).
 
-**Disenchant all** uses the same order with one difference. After steps 1 and 2, it disenchants whenever any card can be disenchanted, before Marks and everything else. If the server refuses a disenchant (for example, your skill is too low), the choice stays open and EbonCards takes the best card instead. A piece with an affix you haven't learned is never disenchanted.
+**Disenchant all** uses the same order with one difference. After steps 1 and 2, it disenchants whenever any card can be disenchanted, before Marks and everything else. With several, it picks the one whose materials are worth most if Auctionator is loaded, otherwise the highest quality and item level. If the server refuses a disenchant (for example, your skill is too low), the choice stays open and EbonCards takes the best card instead.
+
+**Unlearned affixes are never disenchanted**, in any mode. EbonCards looks the piece's affix up in the game's own affix data (`ProjectEbonhold.AffixDatabase`) and checks it against your learned affixes (`ExtractionService.learnedAffixes`). If that list hasn't loaded yet, it plays safe and doesn't disenchant pieces that carry an affix.
 
 ### Where the upgrade % comes from
 

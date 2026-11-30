@@ -199,20 +199,31 @@ local function tomeQuality(itemId)
   return q
 end
 
--- card = { item, entry, count } -> fills card.kind / gain / pct / why, returns nothing
--- what its enchanting materials are worth (Auctionator), or nil when it can't / shouldn't be disenchanted.
--- Never for a piece whose affix you haven't learned yet (EbonDestroy's check): disenchanting would lose it.
+-- The Ebonhold affix a card carries, and whether you know it at that rank. All from the game itself:
+-- ProjectEbonhold.AffixDatabase.byEnchant[<suffix id from the offer>] -> family + rank, and the extraction
+-- service's learnedAffixes. learned = nil when that list hasn't loaded yet (unknown: treated as not learned).
+local function affixStatus(card)
+  local adb = ProjectEbonhold and ProjectEbonhold.AffixDatabase
+  local ref = adb and adb.byEnchant and card.affix and card.affix > 0 and adb.byEnchant[card.affix]
+  if not ref then return nil end
+  local svc = _G.ExtractionService
+  if not (svc and svc.learnedAffixes and #svc.learnedAffixes > 0) then return true, nil end
+  for _, a in ipairs(svc.learnedAffixes) do
+    if a.familyId == ref.familyId and (a.rank or 0) >= (ref.rank or 0) and a.learned then return true, true end
+  end
+  return true, false
+end
+
 -- can this card be disenchanted safely: the server allows it and it carries no affix you still have to learn
+-- (disenchanting would lose the chance to learn it)
 local function canDE(card)
   if not card.de then return false end
-  if EbonDestroy and EbonDestroy.AffixStatus and card.link then
-    local aff, learned = EbonDestroy.AffixStatus(card.link)
-    if aff and learned ~= true then return false end
-  end
+  local aff, learned = affixStatus(card)
+  if aff and learned ~= true then return false end
   return true
 end
 
--- AH value of its materials (Auctionator), or nil
+-- AH value of its materials, only when Auctionator happens to be loaded (never required), or nil
 local function matValue(itype, quality, ilvl)
   if not Atr_CalcDisenchantPrice then return nil end
   local v = Atr_CalcDisenchantPrice(itype, quality, ilvl)
@@ -244,7 +255,7 @@ local function rateCard(card, W)
   local tome = tomeStatus(card.entry)
   if tome == "new" then card.kind, card.why = "echo", "new echo: " .. (name or "tome") return end
   if tome == "dupe" then
-    -- a duplicate is only worth what it sells for: the AH (Auctionator) or a vendor
+    -- a duplicate is only worth what it sells for: a vendor, or the AH when Auctionator is loaded
     local ah = Atr_GetAuctionBuyout and name and Atr_GetAuctionBuyout(name)
     card.kind, card.why = "dupe", "echo you already have"
     if ah and ah > card.sell then card.sell = ah end
@@ -298,6 +309,18 @@ local function chooseBest(offer)
     end
   end
   if sellDE then return sellBest, "no upgrade: disenchant (~" .. money(sellV) .. " on the AH)", true end
+  -- no AH prices (Auctionator not loaded): disenchant an uncommon-or-better piece rather than vendor it, the
+  -- highest quality / item level one (materials from green+ gear are worth more than its vendor price)
+  if c.disenchant and not Atr_CalcDisenchantPrice then
+    local deBest, dv
+    for i, card in ipairs(offer.cards) do
+      if card.kind ~= "mark" and card.quality >= 2 and canDE(card) then
+        local v = card.quality * 1000 + card.ilvl
+        if not dv or v > dv then deBest, dv = i, v end
+      end
+    end
+    if deBest then return deBest, "no upgrade: disenchant", true end
+  end
   return sellBest, "no upgrade: sells for " .. money(sellV)
 end
 
@@ -336,7 +359,7 @@ local function parseOffer(body)
       affix = tonumber(affix) or 0
       local item = affix ~= 0 and ("item:" .. entry .. ":0:0:0:0:0:" .. affix) or ("item:" .. entry)
       local n = #offer.cards + 1
-      table.insert(offer.cards, { entry = tonumber(entry), item = item, count = tonumber(count) or 1,
+      table.insert(offer.cards, { entry = tonumber(entry), item = item, count = tonumber(count) or 1, affix = affix,
         de = deFlags:sub(n, n) == "1" })
     end
   end
@@ -640,7 +663,7 @@ local function makeOverlay()
   check("EbonCardsMarks", "preferMarks", "Marks of Torment first",
     "When nothing is an upgrade, take a Mark of Torment before other items.")
   check("EbonCardsDE", "disenchant", "Suggest disenchanting",
-    "When nothing is an upgrade, disenchant a card if its materials are worth more on the AH than selling it.")
+    "When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. (With Auctionator loaded: only when its materials are worth more on the AH than its vendor price.)")
   check("EbonCardsKeys", "keys", "Keys 1 / 2 / 3 / SPACE",
     "While the cards are up: 1, 2, 3 take that card, SPACE takes the BEST one.",
     function() LC:Bind() end)
