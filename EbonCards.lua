@@ -301,6 +301,17 @@ local function chooseBest(offer)
     end
     if ebest then return ebest, offer.cards[ebest].why end
   end
+  -- "Duplicate echoes too": a tome you already have comes right after a new one (to sell, trade or keep)
+  if db().dupes then
+    local dbest, dq
+    for i, card in ipairs(offer.cards) do
+      if card.kind == "dupe" then
+        local q = tomeQuality(card.entry)
+        if not dq or q > dq then dbest, dq = i, q end
+      end
+    end
+    if dbest then return dbest, "duplicate echo: " .. (offer.cards[dbest].name or "tome") end
+  end
   -- then a legendary / artifact shard, also over an upgrade (the highest quality, then the biggest stack)
   if db().shards then
     local sbest, sv
@@ -357,6 +368,7 @@ local function chooseDisenchant(offer)
   if up and up.kind == "gear" and up.gain > 0.5 then return i0, "kept: " .. why0, false end
   -- so is an echo you don't have
   if up and up.kind == "echo" and db().echoes then return i0, "kept: " .. why0, false end
+  if up and up.kind == "dupe" and db().dupes then return i0, "kept: " .. why0, false end
   -- and a legendary shard
   if up and up.kind == "shard" and db().shards then return i0, "kept: " .. why0, false end
   local best, bv
@@ -679,7 +691,9 @@ local function makeOverlay()
       if on then LC:StartBulk(true) end
     end)
   check("EbonCardsEchoes", "echoes", "New echoes first",
-    "A Tome of Echo you haven't learned is always taken, even over an upgrade. Duplicates get no priority.")
+    "A Tome of Echo you haven't learned is always taken, even over an upgrade. For tomes you already have, see \"Duplicate echoes too\".")
+  check("EbonCardsDupes", "dupes", "Duplicate echoes too",
+    "Also take a Tome of Echo you already have (to sell, trade or keep), right after new ones and before shards and upgrades.")
   check("EbonCardsShards", "shards", "Legendary shards first",
     "A shard, fragment or relic for a legendary / artifact weapon is taken right after new echoes, even over an upgrade. Recognized by legendary quality or a name with Fragment, Shard, Relic, Sliver or Splinter.")
   check("EbonCardsMarks", "preferMarks", "Marks of Torment first",
@@ -816,6 +830,78 @@ driver:SetScript("OnUpdate", function()
   end
 end)
 
+-- open the standalone menu, or close it when it's open
+function LC:ToggleMenu()
+  local m = _G.EbonCardsMenu
+  if m and m:IsShown() and menuStandalone then m:Hide() else LC:OpenMenu() end
+end
+
+-- ------------------------------------------------------------------ minimap button
+-- A plain named Button on the Minimap with an OnClick, so DragonUI's button collector picks it up like any launcher.
+-- Left-click: the menu. Right-click: auto-pick on/off. Drag: move it around the minimap.
+local CARD_ICONS = { "Interface\\Icons\\INV_Misc_Ticket_Tarot_Madness", "Interface\\Icons\\INV_Misc_Note_02" }
+local minimapBtn
+local function makeMinimapButton()
+  local b = CreateFrame("Button", "EbonCardsMinimapButton", Minimap)
+  b:SetWidth(31); b:SetHeight(31)
+  b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:RegisterForDrag("LeftButton")
+  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetWidth(20); bg:SetHeight(20); bg:SetPoint("TOPLEFT", 7, -5)
+  bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+  local ic = b:CreateTexture(nil, "ARTWORK")
+  ic:SetWidth(17); ic:SetHeight(17); ic:SetPoint("TOPLEFT", 7, -6)
+  if not ic:SetTexture(CARD_ICONS[1]) then ic:SetTexture(CARD_ICONS[2]) end
+  local border = b:CreateTexture(nil, "OVERLAY")
+  border:SetWidth(53); border:SetHeight(53); border:SetPoint("TOPLEFT")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  local function place()
+    local a = math.rad(db().minimapAngle or 210)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  end
+  b:SetScript("OnDragStart", function(self)
+    if self.DragonUI_CollectorManaged then return end
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local cx, cy = GetCursorPosition()
+      local s = Minimap:GetEffectiveScale()
+      db().minimapAngle = math.deg(math.atan2(cy / s - my, cx / s - mx))
+      place()
+    end)
+  end)
+  b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  b:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then LC:Slash("auto") else LC:ToggleMenu() end
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("EbonCards", 1, 1, 1)
+    GameTooltip:AddLine("Left-click: options menu", 0.9, 0.9, 0.9)
+    GameTooltip:AddLine("Right-click: auto-pick " .. (db().auto and "|cff20ff20ON|r" or "off"), 0.9, 0.9, 0.9)
+    GameTooltip:AddLine("Drag: move this button", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  place()
+  return b
+end
+
+local function showMinimapButton()
+  if db().hideMinimap then
+    if minimapBtn then minimapBtn:Hide() end
+    return
+  end
+  minimapBtn = minimapBtn or makeMinimapButton()
+  minimapBtn:Show()
+end
+
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function() if Minimap then showMinimapButton() end end)
+
 -- ------------------------------------------------------------------ /cards
 function LC:Slash(arg)
   self:SlashInner(arg)
@@ -842,6 +928,13 @@ function LC:SlashInner(arg)
     c.echoes = not c.echoes
     say(c.echoes and "a Tome of Echo you don't have yet is always taken first (duplicates are not)."
       or "echo tomes get no priority.")
+  elseif arg == "minimap" then
+    c.hideMinimap = not c.hideMinimap
+    showMinimapButton()
+    say(c.hideMinimap and "minimap button hidden (/cards minimap to bring it back)." or "minimap button shown.")
+  elseif arg == "dupes" or arg == "duplicates" then
+    c.dupes = not c.dupes
+    say(c.dupes and "Tomes of Echo you already have are taken too, right after new ones." or "duplicate echo tomes get no priority.")
   elseif arg == "shards" or arg == "shard" then
     c.shards = not c.shards
     say(c.shards and "legendary shards are taken right after new echoes, even over an upgrade." or "legendary shards get no priority.")
@@ -863,6 +956,8 @@ function LC:SlashInner(arg)
     say("/cards auto - toggle auto-pick of every new choice (now " .. (c.auto and "ON" or "off") .. ")")
     say("/cards de - toggle disenchanting a card that is worth more as materials (now " .. (c.disenchant and "on" or "off") .. ")")
     say("/cards echoes - toggle taking new echo tomes first, never duplicates (now " .. (c.echoes and "on" or "off") .. ")")
+    say("/cards minimap - show / hide the minimap button")
+    say("/cards dupes - toggle taking duplicate echo tomes too (now " .. (c.dupes and "on" or "off") .. ")")
     say("/cards shards - toggle taking legendary shards first (now " .. (c.shards and "on" or "off") .. ")")
     say("/cards marks - toggle Marks of Torment first when nothing is an upgrade (now " .. (c.preferMarks and "on" or "off") .. ")")
     say("/cards profile caster|strength|agility|auto - stat weights (now " .. profileName() .. ")")

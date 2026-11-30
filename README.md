@@ -33,7 +33,7 @@ When the cards open, EbonCards adds:
   - the sell price, for anything else
 
   The card to take gets a green border and **BEST** (or **BEST: DISENCHANT**), plus the reason.
-- **The menu**, docked to the left of the cards. The **−** button folds it down to its title bar. You can also open it any time with `/cards`.
+- **The menu**, docked to the left of the cards. The **−** button folds it down to its title bar. You can also open it any time with `/cards` or the **minimap button** (left-click: menu, right-click: auto-pick on/off, drag to move it).
 
 ```
 ┌ EbonCards ─────────── [-] ┐
@@ -42,6 +42,7 @@ When the cards open, EbonCards adds:
 │ Picking                   │
 │ ☐ Always auto-pick        │
 │ ☑ New echoes first        │
+│ ☐ Duplicate echoes too    │
 │ ☑ Legendary shards first  │
 │ ☑ Marks of Torment first  │
 │ ☑ Suggest disenchanting   │
@@ -55,9 +56,10 @@ When the cards open, EbonCards adds:
 | Option | What it does |
 |---|---|
 | **Pick best for all (N)** | Takes the best card of every waiting choice in one go, with no card animations. Chat lists each pick and why. |
-| **Disenchant all (N)** | Every waiting choice: keeps a new echo, a legendary shard or an upgrade; otherwise disenchants a card if one can be; otherwise takes the best card. |
+| **Disenchant all (N)** | Every waiting choice: keeps a new echo (or a duplicate, if ticked), a legendary shard or an upgrade; otherwise disenchants a card if one can be; otherwise takes the best card. |
 | **Always auto-pick** | Every new choice is handled like "Pick best for all" as it arrives, without showing the cards. Off by default. |
 | **New echoes first** | A Tome of Echo you haven't learned is always taken, even over an upgrade. Duplicates get no priority. |
+| **Duplicate echoes too** | Also take a Tome of Echo you already have (to sell, trade or keep), right after new ones and before shards and upgrades. Off by default. |
 | **Legendary shards first** | A shard, fragment or relic for a legendary or artifact weapon is taken right after new echoes, even over an upgrade. |
 | **Marks of Torment first** | When nothing is an upgrade, take a Mark of Torment before other items. |
 | **Suggest disenchanting** | When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. With Auctionator loaded, only when its materials are worth more on the AH than its vendor price. |
@@ -68,15 +70,16 @@ When the cards open, EbonCards adds:
 For one choice, in this order:
 
 1. **New echo.** If "New echoes first" is on, take a Tome of Echo whose echo you haven't learned. A tome counts as a duplicate if you've learned it, or if a copy is already in your bags or bank. With several new ones, take the highest echo quality.
-2. **Legendary shard.** If "Legendary shards first" is on, take a shard, fragment or relic for a legendary or artifact weapon (the highest quality, then the biggest stack). The game keeps no list of these, so EbonCards counts any non-gear item of legendary or artifact quality, or one whose name contains Fragment, Shard, Relic, Sliver or Splinter (Soul Shard excluded).
-3. **Upgrade.** Take the gear piece with the biggest gain over what you wear.
-4. **Mark of Torment**, if "Marks of Torment first" is on.
-5. **Another non-gear item**, such as a component.
-6. **Disenchant or sell.** If nothing else applies:
+2. **Duplicate echo**, if "Duplicate echoes too" is on: a tome you already have (highest echo quality first).
+3. **Legendary shard.** If "Legendary shards first" is on, take a shard, fragment or relic for a legendary or artifact weapon (the highest quality, then the biggest stack). The game keeps no list of these, so EbonCards counts any non-gear item of legendary or artifact quality, or one whose name contains Fragment, Shard, Relic, Sliver or Splinter (Soul Shard excluded).
+4. **Upgrade.** Take the gear piece with the biggest gain over what you wear.
+5. **Mark of Torment**, if "Marks of Torment first" is on.
+6. **Another non-gear item**, such as a component.
+7. **Disenchant or sell.** If nothing else applies:
    - **Without Auctionator:** if "Suggest disenchanting" is on, disenchant the best green-or-better card that can be disenchanted. Otherwise take the card with the highest vendor price.
    - **With Auctionator:** take whichever card is worth most: its vendor price, its AH price (duplicate tomes), or its disenchanting materials (if "Suggest disenchanting" is on).
 
-**Disenchant all** uses the same order with one difference. After steps 1 to 3 (new echo, shard, upgrade), it disenchants whenever any card can be disenchanted, before Marks and everything else. With several, it picks the one whose materials are worth most if Auctionator is loaded, otherwise the highest quality and item level. If the server refuses a disenchant (for example, your skill is too low), the choice stays open and EbonCards takes the best card instead.
+**Disenchant all** uses the same order with one difference. After steps 1 to 4 (new echo, duplicate echo if ticked, shard, upgrade), it disenchants whenever any card can be disenchanted, before Marks and everything else. With several, it picks the one whose materials are worth most if Auctionator is loaded, otherwise the highest quality and item level. If the server refuses a disenchant (for example, your skill is too low), the choice stays open and EbonCards takes the best card instead.
 
 **Unlearned affixes are never disenchanted**, in any mode. EbonCards looks the piece's affix up in the game's own affix data (`ProjectEbonhold.AffixDatabase`) and checks it against your learned affixes (`ExtractionService.learnedAffixes`). If that list hasn't loaded yet, it plays safe and doesn't disenchant pieces that carry an affix.
 
@@ -96,11 +99,13 @@ What it doesn't know about: tanks and healers (they get DPS weights), hit cap, s
 | Command | What it does |
 |---|---|
 | `/cards` | Open the options menu as its own window (drag it anywhere; Esc or the × closes it) |
+| `/cards minimap` | Show or hide the minimap button |
 | `/cards help` | List the commands and current settings |
 | `/cards all` | Pick best for all |
 | `/cards deall` | Disenchant all |
 | `/cards auto` | Toggle auto-pick |
 | `/cards echoes` | Toggle new echoes first |
+| `/cards dupes` | Toggle duplicate echoes too |
 | `/cards shards` | Toggle legendary shards first |
 | `/cards marks` | Toggle Marks of Torment first |
 | `/cards de` | Toggle suggest disenchanting |
