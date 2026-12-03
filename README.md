@@ -48,6 +48,8 @@ When the cards open, EbonCards adds:
 │ ☑ Suggest disenchanting   │
 │ Stat weights              │
 │ [ Weights: auto: caster ] │
+│ Server loot mode          │
+│ [ Always choose         ] │
 └───────────────────────────┘
 ```
 
@@ -64,6 +66,7 @@ When the cards open, EbonCards adds:
 | **Marks of Torment first** | When nothing is an upgrade, take a Mark of Torment before other items. |
 | **Suggest disenchanting** | When nothing is an upgrade, disenchant a green-or-better card instead of taking it to a vendor. With Auctionator loaded, only when its materials are worth more on the AH than its vendor price. |
 | **Weights** | Click to cycle the stat profile: auto (from your class), caster, strength, agility. |
+| **Server loot mode** | The game's own loot setting (same as the player-frame menu and `/lootmode`): Always choose, Choose in raids / auto in dungeons, Auto (best piece to bags), or Auto + disenchant non-upgrades (needs Enchanting). In the automatic modes the server handles boss loot itself, so EbonCards only sees the choices that still come as cards (gear caches are always a choice). |
 
 ## How the best card is chosen
 
@@ -110,6 +113,7 @@ What it doesn't know about: tanks and healers (they get DPS weights), hit cap, s
 | `/cards marks` | Toggle Marks of Torment first |
 | `/cards de` | Toggle suggest disenchanting |
 | `/cards profile caster\|strength\|agility\|auto` | Set the stat profile |
+| `/cards mode [0-3]` | Show or set the server loot mode (3 = auto + disenchant non-upgrades) |
 | `/cards stop` | Stop a running Pick best / Disenchant all |
 
 The game's own commands still work: `/cache` reopens the waiting cards, and `/lootmode` (or right-clicking your portrait → Card Loot Setting) sets the server's mode (Always choose, Auto in dungeons, Auto).

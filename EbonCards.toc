@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: EbonCards
 ## Notes: Loot card helper for Project Ebonhold: marks the best card, pick best for all, disenchant all, auto-pick.
-## Version: 1.9
+## Version: 1.10
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariablesPerCharacter: EbonCardsDB
 EbonCards.lua

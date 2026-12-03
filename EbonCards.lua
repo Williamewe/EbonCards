@@ -7,9 +7,13 @@
 --
 -- Wire (from cache_cards.lua): server -> SEND_LOOT_CARDS_OFFER "OFFER|<entry>~<map>~<map name>~<count>~<affix>;...|<bonus>|<waiting>|<de>"
 -- (<de> = one 0/1 per card, since the 2026-11-30 patch: 1 = you can disenchant it)
--- / "OK|<entry>|<bonus>" / "SKIP|<waiting>" / "FAIL|bags" / "FAIL|disenchant" / "FAIL|<reason>".
+-- / "OK|<entry>|<bonus>" / "SKIP|<waiting>" / "FAIL|bags" / "FAIL|disenchant" / "FAIL|<reason>"
+-- / "MODE|<n>" (the server loot mode) / "OPENED|<waiting>" (a Hero's Call cache was opened; the game asks again)
+-- / "TAKEN|..." and "WAITING|<n>" (automatic modes). Since the 2026-12-03 patch.
 -- Client -> REQUEST_LOOT_CARDS_PICK "<index 0-based>" or "<index>|de" (disenchant it) or "skip" (Pass),
--- REQUEST_LOOT_CARDS_OFFER "" (the first waiting choice again; no answer when none is left).
+-- REQUEST_LOOT_CARDS_OFFER "" (the first waiting choice again; no answer when none is left),
+-- REQUEST_LOOT_CARDS_MODE "<n>" (set) or "" (ask): 0 always choose, 1 choose in raids / auto in dungeons,
+-- 2 auto (server's best piece), 3 auto + disenchant what is no upgrade (needs Enchanting).
 -- The game draws its own Disenchant buttons right under the cards and Pass under the middle one, so our badges sit
 -- ABOVE the cards and our button row below Pass.
 -- ProjectEbonhold keeps ONE handler per server event (a local table), so we never call onEventReceived: we read
@@ -37,6 +41,20 @@ local function ids()
   local PE = ProjectEbonhold
   local SS, CS = PE and PE.SS or {}, PE and PE.CS or {}
   return SS.SEND_LOOT_CARDS_OFFER or SS_OFFER, CS.REQUEST_LOOT_CARDS_PICK or CS_PICK, CS.REQUEST_LOOT_CARDS_OFFER or CS_OFFER
+end
+
+-- the server's loot mode (what a boss's hand does for this character); nil until the server answers
+local CS_MODE = 1249
+local lootMode
+local MODE_NAMES = {
+  [0] = "Always choose",
+  [1] = "Choose in raids, auto in dungeons",
+  [2] = "Auto: best piece to bags",
+  [3] = "Auto + disenchant non-upgrades",
+}
+local function modeId()
+  local CS = ProjectEbonhold and ProjectEbonhold.CS or {}
+  return CS.REQUEST_LOOT_CARDS_MODE or CS_MODE
 end
 
 local function send(id, body)
@@ -452,7 +470,21 @@ local function onServer(body)
         bulk.step, bulk.deadline, bulk.lastIndex = "loading", GetTime() + 3, nil
       elseif body:match("^FAIL|bags") then LC:StopBulk("your bags are full") else LC:StopBulk("the server said " .. body) end
     end
+  elseif kind == "MODE" then
+    local m = tonumber(body:match("^MODE|(%d+)"))
+    if m and MODE_NAMES[m] then
+      local changed = lootMode ~= nil and lootMode ~= m
+      lootMode = m
+      if changed then say("server loot mode: " .. MODE_NAMES[m] .. ".") end
+      if LC.RefreshMenu then LC:RefreshMenu() end
+    end
   end
+  -- OPENED / TAKEN / WAITING / SKIP need nothing here: the game handles them, and an OPENED is followed by an OFFER
+end
+
+function LC:SetLootMode(m)
+  if not MODE_NAMES[m] then return end
+  send(modeId(), tostring(m))
 end
 
 driver:RegisterEvent("CHAT_MSG_ADDON")
@@ -721,6 +753,26 @@ local function makeOverlay()
   prof:SetScript("OnLeave", function() GameTooltip:Hide() end)
   o.prof = prof
 
+  header("Server loot mode")
+  local modeBtn = button("EbonCardsLootMode", "", function(self)
+    local list = { { text = "Server loot mode", isTitle = true, notCheckable = true } }
+    for i = 0, 3 do
+      table.insert(list, { text = MODE_NAMES[i], checked = lootMode == i, func = function() LC:SetLootMode(i) end })
+    end
+    o.modeMenu = o.modeMenu or CreateFrame("Frame", "EbonCardsLootModeMenu", UIParent, "UIDropDownMenuTemplate")
+    EasyMenu(list, o.modeMenu, self, 0, 0, "MENU")
+  end)
+  modeBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Server loot mode")
+    GameTooltip:AddLine("What the server does with a boss's cards for this character (same setting as the game's player-frame menu and /lootmode).", 1, 1, 1, true)
+    GameTooltip:AddLine("Auto + disenchant = the server's own \"Disenchant all\" in dungeons and raids (needs Enchanting). Gear caches are always a choice.", 0.5, 1, 0.5, true)
+    GameTooltip:AddLine("EbonCards' picking rules apply only to choices that reach you as cards.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  modeBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  o.modeBtn = modeBtn
+
   y = y - 6
   o.bodyH = -y
   return o
@@ -792,6 +844,7 @@ function LC:RefreshMenu(n)
   for _, c in ipairs(o.checks) do c:SetChecked(db()[c.key] and true or false) end
   local pn = db().profile and db().profile or ("auto: " .. profileName())
   o.prof:SetText("Weights: " .. pn)
+  o.modeBtn:SetText(lootMode and MODE_NAMES[lootMode] or "Loot mode: ?")
 end
 
 -- the menu as a window of its own, with no cards up (/cards): where you left it, else the middle of the screen
@@ -900,7 +953,17 @@ end
 
 local login = CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")
-login:SetScript("OnEvent", function() if Minimap then showMinimapButton() end end)
+login:SetScript("OnEvent", function()
+  if Minimap then showMinimapButton() end
+  -- ask the server for the loot mode a few seconds in (the game's own login traffic first)
+  local t = 0
+  login:SetScript("OnUpdate", function(self, elapsed)
+    t = t + elapsed
+    if t < 5 then return end
+    self:SetScript("OnUpdate", nil)
+    if lootMode == nil then send(modeId(), "") end
+  end)
+end)
 
 -- ------------------------------------------------------------------ /cards
 function LC:Slash(arg)
@@ -945,6 +1008,15 @@ function LC:SlashInner(arg)
     local p = arg:match("^profile%s+(%a+)")
     if p == "auto" then c.profile = nil elseif p and PROFILES[p] then c.profile = p end
     say("stat profile: " .. profileName() .. "  (/cards profile caster|strength|agility|auto)")
+  elseif arg:match("^mode") then
+    local m = tonumber(arg:match("^mode%s+(%d)"))
+    if m and MODE_NAMES[m] then
+      LC:SetLootMode(m)
+    else
+      say("server loot mode: " .. (lootMode and MODE_NAMES[lootMode] or "unknown") .. ".  /cards mode 0-3:")
+      for i = 0, 3 do say("  " .. i .. " = " .. MODE_NAMES[i]) end
+      send(modeId(), "")
+    end
   elseif arg == "stop" then
     LC:StopBulk("stopped by you")
   elseif arg == "" or arg == "menu" or arg == "options" then
@@ -961,6 +1033,7 @@ function LC:SlashInner(arg)
     say("/cards shards - toggle taking legendary shards first (now " .. (c.shards and "on" or "off") .. ")")
     say("/cards marks - toggle Marks of Torment first when nothing is an upgrade (now " .. (c.preferMarks and "on" or "off") .. ")")
     say("/cards profile caster|strength|agility|auto - stat weights (now " .. profileName() .. ")")
+    say("/cards mode [0-3] - the server loot mode (3 = auto + disenchant non-upgrades)")
   end
 end
 
